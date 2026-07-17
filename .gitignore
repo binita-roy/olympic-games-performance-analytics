@@ -1,0 +1,14 @@
+# Power BI temporary and local files
+*.pbitmp
+*.tmp
+~$*
+
+# Optional: keep source data out of a public repository
+data/*.xlsx
+data/*.xls
+data/*.csv
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/

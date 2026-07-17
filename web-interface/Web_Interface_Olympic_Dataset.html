@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Olympic Medal Data Editor</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --navy: #102a43;
+      --blue: #1769aa;
+      --light: #f4f7fb;
+      --border: #d7e0ea;
+      --text: #1f2937;
+      --muted: #64748b;
+      --danger: #b42318;
+      --success: #067647;
+      --white: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      background: var(--light);
+      color: var(--text);
+    }
+    header {
+      background: var(--navy);
+      color: white;
+      padding: 20px 28px;
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    header h1 { margin: 0 0 4px; font-size: 24px; }
+    header p { margin: 0; opacity: .82; }
+    .header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    main { max-width: 1500px; margin: 0 auto; padding: 22px; }
+    .notice {
+      border-left: 4px solid var(--blue);
+      background: #eaf3fb;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      border-radius: 6px;
+      line-height: 1.45;
+    }
+    .grid { display: grid; gap: 16px; }
+    .stats { grid-template-columns: repeat(4, minmax(160px, 1fr)); margin-bottom: 16px; }
+    .workspace { grid-template-columns: minmax(330px, 410px) minmax(0, 1fr); }
+    .card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, .05);
+      padding: 16px;
+    }
+    .stat-label { color: var(--muted); font-size: 13px; margin-bottom: 7px; }
+    .stat-value { font-size: 27px; font-weight: 700; color: var(--navy); }
+    h2 { font-size: 18px; margin: 0 0 14px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    input, select, button {
+      font: inherit;
+    }
+    input[type="file"], input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: white;
+    }
+    input:focus, select:focus {
+      outline: 2px solid rgba(23, 105, 170, .18);
+      border-color: var(--blue);
+    }
+    .field { margin-bottom: 11px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn {
+      border: 0;
+      border-radius: 6px;
+      padding: 9px 13px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-primary { background: var(--blue); color: white; }
+    .btn-secondary { background: #e7edf4; color: var(--navy); }
+    .btn-success { background: var(--success); color: white; }
+    .btn-danger { background: #fee4e2; color: var(--danger); }
+    .btn-small { padding: 6px 9px; font-size: 12px; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .button-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .search { min-width: 280px; flex: 1; }
+    .table-wrap {
+      overflow: auto;
+      max-height: 690px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 1000px; }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid #edf1f5;
+      text-align: left;
+      font-size: 13px;
+      vertical-align: top;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      color: white;
+      background: var(--navy);
+      font-weight: 600;
+    }
+    tbody tr:hover { background: #f7fafc; }
+    .muted { color: var(--muted); }
+    .status {
+      margin-top: 10px;
+      min-height: 20px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .status.ok { color: var(--success); }
+    .status.error { color: var(--danger); }
+    .pagination {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      align-items: center;
+      margin-top: 12px;
+    }
+    code {
+      background: #eef2f6;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+
+    .field-action {
+      margin-top: 6px;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .link-button {
+      border: 0;
+      background: transparent;
+      color: var(--blue);
+      padding: 2px 0;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .link-button:hover { text-decoration: underline; }
+    dialog {
+      width: min(520px, calc(100vw - 30px));
+      border: 0;
+      border-radius: 12px;
+      padding: 0;
+      box-shadow: 0 24px 70px rgba(15, 23, 42, .28);
+    }
+    dialog::backdrop { background: rgba(15, 23, 42, .55); }
+    .dialog-head {
+      background: var(--navy);
+      color: white;
+      padding: 16px 18px;
+    }
+    .dialog-head h2 { margin: 0; }
+    .dialog-body { padding: 18px; }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 8px;
+    }
+
+    @media (max-width: 1000px) {
+      .workspace { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 580px) {
+      .stats { grid-template-columns: 1fr; }
+      .form-row { grid-template-columns: 1fr; }
+      main { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Olympic Medal Data Editor</h1>
+    <p>Add, edit, validate, and export medal records through a non-technical interface.</p>
+  </div>
+  <div class="header-actions">
+    <label class="btn btn-secondary" for="fileInput" style="margin:0; color:#102a43;">
+      Load Excel workbook
+    </label>
+    <input id="fileInput" type="file" accept=".xlsx,.xls" hidden />
+    <button id="exportBtn" class="btn btn-success" disabled>Export updated workbook</button>
+  </div>
+</header>
+
+<main>
+  <div class="notice">
+    <strong>Prototype behaviour:</strong> the workbook is processed locally in the browser.
+    Changes do not overwrite the original file automatically. Use <strong>Export updated workbook</strong>
+    to create a revised copy. A live Power BI write-back solution requires a shared data source and an API,
+    Power Apps, or Power Automate.
+  </div>
+
+  <section class="grid stats">
+    <div class="card"><div class="stat-label">Medal records</div><div id="recordCount" class="stat-value">—</div></div>
+    <div class="card"><div class="stat-label">Athlete-medals</div><div id="medalCount" class="stat-value">—</div></div>
+    <div class="card"><div class="stat-label">Named athletes</div><div id="athleteCount" class="stat-value">—</div></div>
+    <div class="card"><div class="stat-label">Pending changes</div><div id="changeCount" class="stat-value">0</div></div>
+  </section>
+
+  <section class="grid workspace">
+    <aside class="card">
+      <h2 id="formTitle">Add medal record</h2>
+      <form id="recordForm">
+        <input id="editId" type="hidden" />
+        <div class="field">
+          <label for="athlete">Athlete</label>
+          <select id="athlete" required disabled><option>Load workbook first</option></select>
+          <div class="field-action">
+            <button id="addAthleteBtn" type="button" class="link-button" disabled>+ Add new athlete</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="country">Country</label>
+          <select id="country" required disabled><option>Load workbook first</option></select>
+        </div>
+        <div class="field">
+          <label for="event">Olympic event</label>
+          <select id="event" required disabled><option>Load workbook first</option></select>
+          <div class="field-action">
+            <button id="addEventBtn" type="button" class="link-button" disabled>+ Add new Olympic event</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="sport">Sport</label>
+          <select id="sport" required disabled><option>Load workbook first</option></select>
+          <div class="field-action">
+            <button id="addSportBtn" type="button" class="link-button" disabled>+ Add new sport</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="medalType">Medal type</label>
+          <select id="medalType" required disabled><option>Load workbook first</option></select>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="age">Age of athlete</label>
+            <input id="age" type="number" min="10" max="100" required disabled />
+          </div>
+          <div class="field">
+            <label for="medalsWon">Number of medals won</label>
+            <input id="medalsWon" type="number" min="1" max="50" value="1" required disabled />
+          </div>
+        </div>
+        <div class="button-row">
+          <button id="saveBtn" type="submit" class="btn btn-primary" disabled>Save record</button>
+          <button id="cancelBtn" type="button" class="btn btn-secondary" disabled>Clear form</button>
+        </div>
+      </form>
+      <div id="status" class="status">Load the supplied Excel workbook to begin.</div>
+    </aside>
+
+    <section class="card">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin-bottom:4px;">Medal Victories</h2>
+          <div class="muted">Friendly names are shown while IDs remain unchanged in the workbook.</div>
+        </div>
+        <input id="searchInput" class="search" type="text" placeholder="Search athlete, country, event, sport, medal…" disabled />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Athlete</th>
+              <th>Country</th>
+              <th>Olympic event</th>
+              <th>Sport</th>
+              <th>Medal</th>
+              <th>Age</th>
+              <th>Count</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="dataBody">
+            <tr><td colspan="9" class="muted">No workbook loaded.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <button id="prevBtn" class="btn btn-secondary btn-small" disabled>Previous</button>
+        <span id="pageInfo" class="muted">Page 0 of 0</span>
+        <button id="nextBtn" class="btn btn-secondary btn-small" disabled>Next</button>
+      </div>
+    </section>
+  </section>
+
+  <dialog id="dimensionDialog">
+    <div class="dialog-head">
+      <h2 id="dimensionDialogTitle">Add item</h2>
+    </div>
+    <form id="dimensionForm" method="dialog">
+      <div class="dialog-body">
+        <div id="dimensionFields"></div>
+        <div class="dialog-actions">
+          <button id="dimensionCancelBtn" type="button" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+</main>
+
+<script>
+  const REQUIRED_SHEETS = [
+    "Medal Victories", "Athletes", "Country Data",
+    "Medal Types", "Olympic Events", "Sport Types"
+  ];
+  const FACT_HEADERS = [
+    "ID", "ATHLETE_ID", "COUNTRY_ID", "OLYMPIC_EVENT_ID",
+    "SPORTS_ID", "MEDAL_TYPE_ID", "Age of Athlete", "Number of Medals won"
+  ];
+  const ATHLETE_HEADERS = ["ID", "Athlete", "Country", "Athlete Sport", "Year of birth"];
+  const EVENT_HEADERS = ["ID", "Year", "Type of Games", "Location", "Country", "Ceremony Date"];
+  const SPORT_HEADERS = ["ID", "Sport"];
+
+  let workbook = null;
+  let factRows = [];
+  let lookups = {};
+  let filteredRows = [];
+  let currentPage = 1;
+  const pageSize = 25;
+  let pendingChanges = 0;
+  let dimensionType = null;
+
+  const $ = id => document.getElementById(id);
+  const escapeHtml = value => String(value ?? "")
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+  function sheetRows(name) {
+    return XLSX.utils.sheet_to_json(workbook.Sheets[name], { defval: null, raw: true });
+  }
+
+  function formatEvent(row) {
+    if (!row) return "Unknown event";
+    return `${row.Year} ${row["Type of Games"]} – ${row.Location}`;
+  }
+
+  function refreshLookupMaps() {
+    lookups.athletes = new Map(lookups.athleteRows.map(r => [Number(r.ID), r]));
+    lookups.countries = new Map(lookups.countryRows.map(r => [Number(r.ID), r]));
+    lookups.events = new Map(lookups.eventRows.map(r => [Number(r.ID), r]));
+    lookups.sports = new Map(lookups.sportRows.map(r => [Number(r.ID), r]));
+    lookups.medals = new Map(lookups.medalRows.map(r => [Number(r.ID), r]));
+  }
+
+  function buildLookups() {
+    lookups = {
+      athleteRows: sheetRows("Athletes"),
+      countryRows: sheetRows("Country Data"),
+      eventRows: sheetRows("Olympic Events"),
+      sportRows: sheetRows("Sport Types"),
+      medalRows: sheetRows("Medal Types")
+    };
+    refreshLookupMaps();
+  }
+
+  function fillSelect(id, rows, labelFn, allowBlank = false) {
+    const select = $(id);
+    const options = rows
+      .filter(r => r.ID !== null && r.ID !== undefined)
+      .sort((a, b) => labelFn(a).localeCompare(labelFn(b)))
+      .map(r => `<option value="${Number(r.ID)}">${escapeHtml(labelFn(r))}</option>`);
+    select.innerHTML = (allowBlank ? '<option value="">Unknown / not supplied</option>' : "") + options.join("");
+    select.disabled = false;
+  }
+
+  function enableControls(enabled) {
+    [
+      "age", "medalsWon", "saveBtn", "cancelBtn", "searchInput",
+      "addAthleteBtn", "addEventBtn", "addSportBtn"
+    ].forEach(id => $(id).disabled = !enabled);
+    $("exportBtn").disabled = !enabled;
+  }
+
+  function loadFormOptions() {
+    fillSelect("athlete", lookups.athleteRows, r => `${r.Athlete} (${r.ID})`, true);
+    fillSelect("country", lookups.countryRows, r => `${r.Country} (${r.ID})`);
+    fillSelect("event", lookups.eventRows, r => `${formatEvent(r)} (${r.ID})`);
+    fillSelect("sport", lookups.sportRows, r => `${r.Sport} (${r.ID})`);
+    fillSelect("medalType", lookups.medalRows, r => `${r["Medal Type"]} (${r.ID})`);
+    enableControls(true);
+  }
+
+
+  function nextId(rows) {
+    return Math.max(0, ...rows.map(r => Number(r.ID) || 0)) + 1;
+  }
+
+  function selectOptions(rows, labelFn) {
+    return rows
+      .filter(r => r.ID !== null && r.ID !== undefined)
+      .sort((a, b) => labelFn(a).localeCompare(labelFn(b)))
+      .map(r => `<option value="${Number(r.ID)}">${escapeHtml(labelFn(r))}</option>`)
+      .join("");
+  }
+
+  function openDimensionDialog(type) {
+    if (!workbook) return;
+    dimensionType = type;
+    const dialog = $("dimensionDialog");
+    const fields = $("dimensionFields");
+
+    if (type === "sport") {
+      $("dimensionDialogTitle").textContent = "Add new sport";
+      fields.innerHTML = `
+        <div class="field">
+          <label for="newSportName">Sport name</label>
+          <input id="newSportName" type="text" required maxlength="100" />
+        </div>`;
+    }
+
+    if (type === "athlete") {
+      $("dimensionDialogTitle").textContent = "Add new athlete";
+      fields.innerHTML = `
+        <div class="field">
+          <label for="newAthleteName">Athlete name</label>
+          <input id="newAthleteName" type="text" required maxlength="150" />
+        </div>
+        <div class="field">
+          <label for="newAthleteCountry">Country</label>
+          <select id="newAthleteCountry" required>
+            ${selectOptions(lookups.countryRows, r => r.Country)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="newAthleteSport">Primary sport</label>
+          <select id="newAthleteSport" required>
+            ${selectOptions(lookups.sportRows, r => r.Sport)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="newAthleteBirthYear">Year of birth</label>
+          <input id="newAthleteBirthYear" type="number" min="1850" max="2100" required />
+        </div>`;
+      if ($("country").value) $("newAthleteCountry").value = $("country").value;
+      if ($("sport").value) $("newAthleteSport").value = $("sport").value;
+    }
+
+    if (type === "event") {
+      $("dimensionDialogTitle").textContent = "Add new Olympic event";
+      fields.innerHTML = `
+        <div class="form-row">
+          <div class="field">
+            <label for="newEventYear">Year</label>
+            <input id="newEventYear" type="number" min="1896" max="2200" required />
+          </div>
+          <div class="field">
+            <label for="newEventType">Type of Games</label>
+            <select id="newEventType" required>
+              <option value="Summer">Summer</option>
+              <option value="Winter">Winter</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="newEventLocation">Host city / location</label>
+          <input id="newEventLocation" type="text" required maxlength="100" />
+        </div>
+        <div class="field">
+          <label for="newEventCountry">Host country</label>
+          <select id="newEventCountry" required>
+            ${selectOptions(lookups.countryRows, r => r.Country)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="newEventDate">Ceremony date</label>
+          <input id="newEventDate" type="date" required />
+        </div>`;
+      if ($("country").value) $("newEventCountry").value = $("country").value;
+    }
+
+    dialog.showModal();
+    const firstInput = fields.querySelector("input, select");
+    if (firstInput) firstInput.focus();
+  }
+
+  function closeDimensionDialog() {
+    $("dimensionDialog").close();
+    $("dimensionForm").reset();
+    $("dimensionFields").innerHTML = "";
+    dimensionType = null;
+  }
+
+  function addDimensionRecord() {
+    if (dimensionType === "sport") {
+      const name = $("newSportName").value.trim();
+      const duplicate = lookups.sportRows.some(r =>
+        String(r.Sport).trim().toLowerCase() === name.toLowerCase()
+      );
+      if (duplicate) throw new Error("This sport already exists.");
+
+      const id = nextId(lookups.sportRows);
+      lookups.sportRows.push({ ID: id, Sport: name });
+      refreshLookupMaps();
+      loadFormOptions();
+      $("sport").value = String(id);
+      return `Sport "${name}" added with ID ${id}.`;
+    }
+
+    if (dimensionType === "athlete") {
+      const name = $("newAthleteName").value.trim();
+      const countryId = Number($("newAthleteCountry").value);
+      const sportId = Number($("newAthleteSport").value);
+      const birthYear = Number($("newAthleteBirthYear").value);
+      const duplicate = lookups.athleteRows.some(r =>
+        String(r.Athlete).trim().toLowerCase() === name.toLowerCase()
+        && String(r.Country).trim().toLowerCase() ===
+           String(lookups.countries.get(countryId)?.Country).trim().toLowerCase()
+      );
+      if (duplicate) throw new Error("An athlete with this name and country already exists.");
+
+      const id = nextId(lookups.athleteRows);
+      lookups.athleteRows.push({
+        ID: id,
+        Athlete: name,
+        Country: lookups.countries.get(countryId)?.Country ?? "",
+        "Athlete Sport": lookups.sports.get(sportId)?.Sport ?? "",
+        "Year of birth": birthYear
+      });
+      refreshLookupMaps();
+      loadFormOptions();
+      $("athlete").value = String(id);
+      $("country").value = String(countryId);
+      $("sport").value = String(sportId);
+      return `Athlete "${name}" added with ID ${id}.`;
+    }
+
+    if (dimensionType === "event") {
+      const year = Number($("newEventYear").value);
+      const gamesType = $("newEventType").value;
+      const location = $("newEventLocation").value.trim();
+      const countryId = Number($("newEventCountry").value);
+      const dateText = $("newEventDate").value;
+      const duplicate = lookups.eventRows.some(r =>
+        Number(r.Year) === year
+        && String(r["Type of Games"]).trim().toLowerCase() === gamesType.toLowerCase()
+      );
+      if (duplicate) throw new Error(`A ${gamesType} event for ${year} already exists.`);
+
+      const id = nextId(lookups.eventRows);
+      lookups.eventRows.push({
+        ID: id,
+        Year: year,
+        "Type of Games": gamesType,
+        Location: location,
+        Country: lookups.countries.get(countryId)?.Country ?? "",
+        "Ceremony Date": new Date(`${dateText}T00:00:00`)
+      });
+      refreshLookupMaps();
+      loadFormOptions();
+      $("event").value = String(id);
+      return `${year} ${gamesType} event added with ID ${id}.`;
+    }
+
+    throw new Error("Unknown item type.");
+  }
+
+  function recordView(row) {
+    const athlete = row.ATHLETE_ID === null || row.ATHLETE_ID === ""
+      ? "Unknown athlete"
+      : lookups.athletes.get(Number(row.ATHLETE_ID))?.Athlete ?? `Athlete ID ${row.ATHLETE_ID}`;
+    const country = lookups.countries.get(Number(row.COUNTRY_ID))?.Country ?? `Country ID ${row.COUNTRY_ID}`;
+    const event = formatEvent(lookups.events.get(Number(row.OLYMPIC_EVENT_ID)));
+    const sport = lookups.sports.get(Number(row.SPORTS_ID))?.Sport ?? `Sport ID ${row.SPORTS_ID}`;
+    const medal = lookups.medals.get(Number(row.MEDAL_TYPE_ID))?.["Medal Type"] ?? `Medal ID ${row.MEDAL_TYPE_ID}`;
+    return { athlete, country, event, sport, medal };
+  }
+
+  function applyFilter() {
+    const q = $("searchInput").value.trim().toLowerCase();
+    filteredRows = !q ? [...factRows] : factRows.filter(row => {
+      const v = recordView(row);
+      return [
+        row.ID, v.athlete, v.country, v.event, v.sport, v.medal,
+        row["Age of Athlete"], row["Number of Medals won"]
+      ].join(" ").toLowerCase().includes(q);
+    });
+    currentPage = 1;
+    renderTable();
+  }
+
+  function renderTable() {
+    const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+    currentPage = Math.min(currentPage, totalPages);
+    const start = (currentPage - 1) * pageSize;
+    const pageRows = filteredRows.slice(start, start + pageSize);
+
+    $("dataBody").innerHTML = pageRows.length ? pageRows.map(row => {
+      const v = recordView(row);
+      return `<tr>
+        <td>${escapeHtml(row.ID)}</td>
+        <td>${escapeHtml(v.athlete)}</td>
+        <td>${escapeHtml(v.country)}</td>
+        <td>${escapeHtml(v.event)}</td>
+        <td>${escapeHtml(v.sport)}</td>
+        <td>${escapeHtml(v.medal)}</td>
+        <td>${escapeHtml(row["Age of Athlete"])}</td>
+        <td>${escapeHtml(row["Number of Medals won"])}</td>
+        <td>
+          <button class="btn btn-secondary btn-small" onclick="editRecord(${Number(row.ID)})">Edit</button>
+          <button class="btn btn-danger btn-small" onclick="deleteRecord(${Number(row.ID)})">Delete</button>
+        </td>
+      </tr>`;
+    }).join("") : '<tr><td colspan="9" class="muted">No matching records.</td></tr>';
+
+    $("pageInfo").textContent = `Page ${filteredRows.length ? currentPage : 0} of ${filteredRows.length ? totalPages : 0}`;
+    $("prevBtn").disabled = currentPage <= 1;
+    $("nextBtn").disabled = currentPage >= totalPages;
+    updateStats();
+  }
+
+  function updateStats() {
+    const medals = factRows.reduce((sum, r) => sum + (Number(r["Number of Medals won"]) || 0), 0);
+    const athletes = new Set(factRows.map(r => r.ATHLETE_ID).filter(v => v !== null && v !== ""));
+    $("recordCount").textContent = factRows.length.toLocaleString();
+    $("medalCount").textContent = medals.toLocaleString();
+    $("athleteCount").textContent = athletes.size.toLocaleString();
+    $("changeCount").textContent = pendingChanges.toLocaleString();
+  }
+
+  function clearForm() {
+    $("recordForm").reset();
+    $("editId").value = "";
+    $("medalsWon").value = 1;
+    $("formTitle").textContent = "Add medal record";
+  }
+
+  window.editRecord = function(id) {
+    const row = factRows.find(r => Number(r.ID) === Number(id));
+    if (!row) return;
+    $("editId").value = row.ID;
+    $("athlete").value = row.ATHLETE_ID ?? "";
+    $("country").value = row.COUNTRY_ID;
+    $("event").value = row.OLYMPIC_EVENT_ID;
+    $("sport").value = row.SPORTS_ID;
+    $("medalType").value = row.MEDAL_TYPE_ID;
+    $("age").value = row["Age of Athlete"] ?? "";
+    $("medalsWon").value = row["Number of Medals won"] ?? 1;
+    $("formTitle").textContent = `Edit record ${row.ID}`;
+    window.scrollTo({ top: 160, behavior: "smooth" });
+  };
+
+  window.deleteRecord = function(id) {
+    const row = factRows.find(r => Number(r.ID) === Number(id));
+    if (!row || !confirm(`Delete record ${id}?`)) return;
+    factRows = factRows.filter(r => Number(r.ID) !== Number(id));
+    pendingChanges++;
+    applyFilter();
+    $("status").className = "status ok";
+    $("status").textContent = `Record ${id} deleted locally. Export the workbook to persist the change.`;
+  };
+
+  $("fileInput").addEventListener("change", async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const data = await file.arrayBuffer();
+      workbook = XLSX.read(data, { type: "array", cellDates: true });
+      const missing = REQUIRED_SHEETS.filter(name => !workbook.SheetNames.includes(name));
+      if (missing.length) throw new Error(`Missing required sheet(s): ${missing.join(", ")}`);
+
+      factRows = sheetRows("Medal Victories");
+      const missingHeaders = FACT_HEADERS.filter(h => !(h in (factRows[0] || {})));
+      if (missingHeaders.length) throw new Error(`Medal Victories is missing: ${missingHeaders.join(", ")}`);
+
+      buildLookups();
+      loadFormOptions();
+      pendingChanges = 0;
+      $("searchInput").value = "";
+      filteredRows = [...factRows];
+      currentPage = 1;
+      clearForm();
+      renderTable();
+      $("status").className = "status ok";
+      $("status").textContent = `${file.name} loaded successfully.`;
+    } catch (error) {
+      workbook = null;
+      enableControls(false);
+      $("status").className = "status error";
+      $("status").textContent = error.message;
+    }
+  });
+
+  $("recordForm").addEventListener("submit", event => {
+    event.preventDefault();
+    if (!workbook) return;
+
+    const athleteValue = $("athlete").value;
+    const editId = $("editId").value;
+    const row = {
+      ID: editId ? Number(editId) : Math.max(0, ...factRows.map(r => Number(r.ID) || 0)) + 1,
+      ATHLETE_ID: athleteValue === "" ? null : Number(athleteValue),
+      COUNTRY_ID: Number($("country").value),
+      OLYMPIC_EVENT_ID: Number($("event").value),
+      SPORTS_ID: Number($("sport").value),
+      MEDAL_TYPE_ID: Number($("medalType").value),
+      "Age of Athlete": Number($("age").value),
+      "Number of Medals won": Number($("medalsWon").value)
+    };
+
+    if (row["Age of Athlete"] < 10 || row["Age of Athlete"] > 100) {
+      $("status").className = "status error";
+      $("status").textContent = "Age must be between 10 and 100.";
+      return;
+    }
+    if (row["Number of Medals won"] < 1) {
+      $("status").className = "status error";
+      $("status").textContent = "Number of medals must be at least 1.";
+      return;
+    }
+
+    if (editId) {
+      const index = factRows.findIndex(r => Number(r.ID) === Number(editId));
+      factRows[index] = row;
+      $("status").textContent = `Record ${row.ID} updated locally.`;
+    } else {
+      factRows.push(row);
+      $("status").textContent = `Record ${row.ID} added locally.`;
+    }
+    pendingChanges++;
+    $("status").className = "status ok";
+    clearForm();
+    applyFilter();
+  });
+
+  $("cancelBtn").addEventListener("click", clearForm);
+  $("searchInput").addEventListener("input", applyFilter);
+  $("prevBtn").addEventListener("click", () => { currentPage--; renderTable(); });
+  $("nextBtn").addEventListener("click", () => { currentPage++; renderTable(); });
+
+
+  $("addAthleteBtn").addEventListener("click", () => openDimensionDialog("athlete"));
+  $("addSportBtn").addEventListener("click", () => openDimensionDialog("sport"));
+  $("addEventBtn").addEventListener("click", () => openDimensionDialog("event"));
+  $("dimensionCancelBtn").addEventListener("click", closeDimensionDialog);
+
+  $("dimensionForm").addEventListener("submit", event => {
+    event.preventDefault();
+    try {
+      const message = addDimensionRecord();
+      pendingChanges++;
+      updateStats();
+      $("status").className = "status ok";
+      $("status").textContent = message + " Add or edit the medal record, then export the workbook.";
+      closeDimensionDialog();
+    } catch (error) {
+      $("status").className = "status error";
+      $("status").textContent = error.message;
+    }
+  });
+
+  $("exportBtn").addEventListener("click", () => {
+    if (!workbook) return;
+    const rows = factRows.map(r => FACT_HEADERS.reduce((obj, h) => {
+      obj[h] = r[h] ?? null;
+      return obj;
+    }, {}));
+    workbook.Sheets["Medal Victories"] = XLSX.utils.json_to_sheet(rows, { header: FACT_HEADERS });
+    workbook.Sheets["Athletes"] = XLSX.utils.json_to_sheet(
+      lookups.athleteRows, { header: ATHLETE_HEADERS }
+    );
+    workbook.Sheets["Olympic Events"] = XLSX.utils.json_to_sheet(
+      lookups.eventRows, { header: EVENT_HEADERS, cellDates: true }
+    );
+    workbook.Sheets["Sport Types"] = XLSX.utils.json_to_sheet(
+      lookups.sportRows, { header: SPORT_HEADERS }
+    );
+    XLSX.writeFile(workbook, "Olympic_Games_Dataset_Updated.xlsx", { cellDates: true });
+    pendingChanges = 0;
+    updateStats();
+    $("status").className = "status ok";
+    $("status").textContent = "Updated workbook exported. The original file was not overwritten.";
+  });
+</script>
+</body>
+</html>
